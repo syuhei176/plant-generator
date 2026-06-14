@@ -53,7 +53,7 @@ const PLANS: LayerPlan[] = [
   { layer: 'canopy', cell: 5.5, fill: 0.62, scale: [0.9, 1.4], bias: 0.9 },
 ];
 
-/** Build a rainforest. `density` (≈0.5–1.5) scales how packed each stratum is. */
+/** Build a rainforest. `density` (≈0.5–5) scales how packed each stratum is. */
 export function buildForest(seed: number, density: number): Forest {
   const r = new Rng(seed ^ 0x9e3779b9);
   const instances: PlantInstance[] = [];
@@ -62,26 +62,33 @@ export function buildForest(seed: number, density: number): Forest {
     const pool = speciesOfLayer(plan.layer);
     if (pool.length === 0) continue;
     const jitter = plan.cell * 0.42;
-    const fill = Math.min(0.98, plan.fill * density);
 
     for (let gx = -RADIUS; gx <= RADIUS; gx += plan.cell) {
       for (let gz = -RADIUS; gz <= RADIUS; gz += plan.cell) {
-        if (!r.chance(fill)) continue;
+        // Expected plants for this cell. Unlike a single occupancy chance this
+        // has no one-per-cell ceiling, so density scales linearly past the old
+        // saturation point: the whole fractional part is a probability and any
+        // integer part stacks extra plants into the cell.
+        const lambda = plan.fill * density;
+        let n = Math.floor(lambda);
+        if (r.chance(lambda - n)) n++;
 
-        const x = gx + r.jitter(jitter);
-        const z = gz + r.jitter(jitter);
-        if (Math.hypot(x, z) > RADIUS) continue;
+        for (let p = 0; p < n; p++) {
+          const x = gx + r.jitter(jitter);
+          const z = gz + r.jitter(jitter);
+          if (Math.hypot(x, z) > RADIUS) continue;
 
-        const sp = pickSpecies(r, pool);
-        const dist = Math.hypot(x, z);
-        instances.push({
-          species: sp,
-          seed: (r.int(1, 0x7fffffff) ^ Math.imul(sp.genome.seed, 0x85ebca6b)) >>> 0,
-          position: new THREE.Vector3(x, 0, z),
-          rotationY: r.range(0, Math.PI * 2),
-          scale: r.range(plan.scale[0], plan.scale[1]),
-          delay: dist * SPREAD + plan.bias,
-        });
+          const sp = pickSpecies(r, pool);
+          const dist = Math.hypot(x, z);
+          instances.push({
+            species: sp,
+            seed: (r.int(1, 0x7fffffff) ^ Math.imul(sp.genome.seed, 0x85ebca6b)) >>> 0,
+            position: new THREE.Vector3(x, 0, z),
+            rotationY: r.range(0, Math.PI * 2),
+            scale: r.range(plan.scale[0], plan.scale[1]),
+            delay: dist * SPREAD + plan.bias,
+          });
+        }
       }
     }
   }

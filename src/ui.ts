@@ -49,7 +49,7 @@ export class UI {
       slider(
         '植生の濃さ',
         0.5,
-        3,
+        5,
         0.05,
         1,
         (v) => `${v.toFixed(2)}×`,

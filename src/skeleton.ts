@@ -58,6 +58,13 @@ export interface Skeleton {
 const LIGHT_DIR = new THREE.Vector3(0.35, 1, 0.25).normalize();
 const GRAVITY_DIR = new THREE.Vector3(0, -1, 0);
 const MAX_NODES = 8000;
+/**
+ * Each leaf instance now paints a multi-blade cluster (see geometry/leaf.ts), so
+ * far fewer cards cover the same canopy. Thinning the emitted leaf count is the
+ * point — it slashes overdraw in the dense jungle, where fill rate (not polygon
+ * count) caps the framerate.
+ */
+const LEAF_THIN = 0.55;
 
 interface Frame {
   H: THREE.Vector3;
@@ -184,7 +191,7 @@ function growAxis(
     // carry leaves so the canopy closes over the leader instead of leaving a
     // bare pole sticking out the top.
     const trunkBare = order === 0 && i < count * 0.6;
-    if (g.hasLeaves && !trunkBare && rLeaf.chance(g.leafDensity)) {
+    if (g.hasLeaves && !trunkBare && rLeaf.chance(g.leafDensity * LEAF_THIN)) {
       leaves.push(makeLeaf(g, rLeaf, frame, node, nodeIndex));
     }
 
@@ -227,7 +234,7 @@ function growAxis(
     // Terminal rosette: fan the leaves out in 3D — each at a fresh golden-angle
     // azimuth AND a distinct elevation — so they radiate like a real whorl
     // instead of stacking into one flat, self-intersecting disk.
-    const cluster = 1 + Math.round(g.leafDensity * 3);
+    const cluster = 1 + Math.round(g.leafDensity * 3 * LEAF_THIN);
     for (let c = 0; c < cluster; c++) {
       roll(frame, g.phyllotaxis + rLeaf.jitter(g.rollJitter));
       const spread = cluster > 1 ? (c / (cluster - 1) - 0.5) * 0.9 : 0;
