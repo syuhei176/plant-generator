@@ -1,8 +1,8 @@
 :root {
-  --panel-bg: rgba(18, 24, 22, 0.62);
+  --panel-bg: rgba(14, 22, 16, 0.66);
   --panel-border: rgba(255, 255, 255, 0.12);
   --text: #eef3ec;
-  --text-dim: #aab8ad;
+  --text-dim: #a6b8a6;
   --accent: #8fd694;
   --accent-2: #f5b8d0;
   font-family:
@@ -22,7 +22,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #cdddf0;
+  background: #35583f;
   color: var(--text);
 }
 
@@ -207,6 +207,18 @@ input[type='range'] {
   bottom: 14px;
   right: 16px;
   font-size: 11px;
-  color: rgba(40, 55, 45, 0.6);
+  color: rgba(230, 240, 230, 0.5);
+  z-index: 10;
+}
+
+.perf {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   z-index: 10;
 }

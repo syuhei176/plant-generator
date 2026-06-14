@@ -1,0 +1,301 @@
+import type { Genome } from './genome';
+import { clampGenome } from './genome';
+
+const D = Math.PI / 180;
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
+/**
+ * Vertical strata of a rainforest. The forest is assembled by scattering species
+ * layer by layer: a sparse roof of giants, a tangle of mid-height growth, and a
+ * dense carpet of ferns and herbs underneath.
+ */
+export type Layer = 'canopy' | 'understory' | 'floor';
+
+/** A species is a Genome template plus the layer it belongs to. */
+export interface Species {
+  id: string;
+  label: string;
+  layer: Layer;
+  genome: Genome;
+}
+
+/** Neutral genome that species override only where they differ. */
+const BASE: Genome = {
+  seed: 1,
+  maxOrder: 4,
+  internodes: 5,
+  baseLength: 0.6,
+  lengthDecay: 0.74,
+  baseRadius: 0.1,
+  tipRadius: 0.008,
+  branchChance: 0.8,
+  branchesPerNode: 2,
+  branchPitch: 42 * D,
+  pitchJitter: 10 * D,
+  phyllotaxis: GOLDEN,
+  rollJitter: 6 * D,
+  gravitropism: 0.1,
+  phototropism: 0.1,
+  wiggle: 0.06,
+  hasLeaves: true,
+  leafDensity: 0.8,
+  leafSize: 0.24,
+  leafWidth: 0.6,
+  leafShape: 0.55,
+  leafAngle: 55 * D,
+  leafHue: 0.31,
+  leafSaturation: 0.6,
+  leafLightness: 0.38,
+  leafHueVariance: 0.03,
+  hasFlowers: false,
+  petalCount: 5,
+  flowerSize: 0.13,
+  flowerHue: 0.92,
+  flowerSaturation: 0.7,
+  flowerLightness: 0.68,
+  barkHue: 0.08,
+  barkSaturation: 0.4,
+  barkLightness: 0.32,
+};
+
+function species(
+  id: string,
+  label: string,
+  layer: Layer,
+  overrides: Partial<Genome>
+): Species {
+  return { id, label, layer, genome: clampGenome({ ...BASE, ...overrides }) };
+}
+
+/**
+ * The rainforest's flora. Hues climb toward the floor (darker, blue-greens up
+ * high where light is scarce; brighter, yellow-greens below) so the strata read
+ * as depth. Every instance re-seeds these templates, so no two plants are alike.
+ */
+export const SPECIES: Species[] = [
+  // ── Canopy: tall broadleaf giants that close the roof ──────────────────────
+  species('emergent', '突出木', 'canopy', {
+    seed: 11,
+    maxOrder: 4,
+    internodes: 5,
+    baseLength: 1.0,
+    lengthDecay: 0.72,
+    baseRadius: 0.2,
+    tipRadius: 0.01,
+    branchChance: 0.72,
+    branchPitch: 44 * D,
+    gravitropism: 0.06,
+    phototropism: 0.16,
+    leafDensity: 1,
+    leafSize: 0.3,
+    leafShape: 0.6,
+    leafHue: 0.3,
+    leafSaturation: 0.58,
+    leafLightness: 0.3,
+    barkHue: 0.07,
+    barkSaturation: 0.32,
+    barkLightness: 0.3,
+  }),
+  species('broadleaf', '広葉高木', 'canopy', {
+    seed: 12,
+    maxOrder: 4,
+    internodes: 5,
+    baseLength: 0.9,
+    baseRadius: 0.16,
+    branchChance: 0.72,
+    branchPitch: 40 * D,
+    gravitropism: 0.12,
+    phototropism: 0.14,
+    leafDensity: 1,
+    leafSize: 0.26,
+    leafShape: 0.65,
+    leafHue: 0.32,
+    leafLightness: 0.33,
+    barkLightness: 0.34,
+  }),
+  species('figtree', '絞め殺しの木', 'canopy', {
+    seed: 13,
+    maxOrder: 4,
+    internodes: 5,
+    baseLength: 0.85,
+    baseRadius: 0.17,
+    branchChance: 0.74,
+    branchPitch: 52 * D,
+    gravitropism: 0.16,
+    leafDensity: 1,
+    leafSize: 0.3,
+    leafWidth: 0.8,
+    leafShape: 0.8,
+    leafHue: 0.29,
+    leafLightness: 0.28,
+    barkHue: 0.09,
+    barkLightness: 0.33,
+  }),
+
+  // ── Understory: mid-height ferns, big-leaved shrubs, bloomers ──────────────
+  species('treefern', '木生シダ', 'understory', {
+    seed: 21,
+    maxOrder: 3,
+    internodes: 6,
+    baseLength: 0.5,
+    lengthDecay: 0.82,
+    baseRadius: 0.05,
+    tipRadius: 0.006,
+    branchChance: 0.78,
+    branchPitch: 64 * D,
+    pitchJitter: 5 * D,
+    phyllotaxis: 150 * D,
+    gravitropism: 0.3,
+    phototropism: 0.05,
+    wiggle: 0.03,
+    leafDensity: 0.95,
+    leafSize: 0.26,
+    leafWidth: 0.26,
+    leafShape: 0.18,
+    leafHue: 0.33,
+    leafLightness: 0.33,
+    barkLightness: 0.3,
+  }),
+  species('bigleaf', '大葉草本', 'understory', {
+    seed: 22,
+    maxOrder: 3,
+    internodes: 5,
+    baseLength: 0.6,
+    baseRadius: 0.05,
+    branchChance: 0.6,
+    branchPitch: 46 * D,
+    gravitropism: 0.18,
+    leafDensity: 0.8,
+    leafSize: 0.5,
+    leafWidth: 0.9,
+    leafShape: 1,
+    leafAngle: 50 * D,
+    leafHue: 0.31,
+    leafSaturation: 0.62,
+    leafLightness: 0.36,
+  }),
+  species('bloom', '林床の花木', 'understory', {
+    seed: 23,
+    maxOrder: 4,
+    internodes: 5,
+    baseLength: 0.5,
+    baseRadius: 0.06,
+    branchChance: 0.85,
+    branchPitch: 40 * D,
+    gravitropism: 0.08,
+    leafSize: 0.2,
+    leafShape: 0.7,
+    leafHue: 0.34,
+    leafLightness: 0.34,
+    hasFlowers: true,
+    petalCount: 5,
+    flowerSize: 0.16,
+    flowerHue: 0.02,
+    flowerSaturation: 0.85,
+    flowerLightness: 0.6,
+  }),
+  species('sapling', '若木', 'understory', {
+    seed: 24,
+    maxOrder: 4,
+    internodes: 5,
+    baseLength: 0.6,
+    baseRadius: 0.07,
+    branchPitch: 42 * D,
+    gravitropism: 0.1,
+    leafSize: 0.24,
+    leafShape: 0.6,
+    leafHue: 0.32,
+    leafLightness: 0.38,
+  }),
+
+  // ── Floor: dense ferns, grasses, herbs and ground bloomers ─────────────────
+  species('fern', '小シダ', 'floor', {
+    seed: 31,
+    maxOrder: 3,
+    internodes: 5,
+    baseLength: 0.4,
+    lengthDecay: 0.82,
+    baseRadius: 0.03,
+    tipRadius: 0.005,
+    branchChance: 0.7,
+    branchPitch: 62 * D,
+    pitchJitter: 5 * D,
+    phyllotaxis: 150 * D,
+    gravitropism: 0.28,
+    phototropism: 0.05,
+    wiggle: 0.03,
+    leafDensity: 0.8,
+    leafSize: 0.2,
+    leafWidth: 0.26,
+    leafShape: 0.2,
+    leafHue: 0.34,
+    leafLightness: 0.36,
+  }),
+  species('grass', '下草', 'floor', {
+    seed: 32,
+    maxOrder: 2,
+    internodes: 7,
+    baseLength: 0.5,
+    lengthDecay: 0.86,
+    baseRadius: 0.02,
+    tipRadius: 0.005,
+    branchChance: 0.6,
+    branchesPerNode: 1,
+    branchPitch: 16 * D,
+    phyllotaxis: 137.5 * D,
+    gravitropism: -0.02,
+    phototropism: 0.02,
+    wiggle: 0.05,
+    leafDensity: 0.9,
+    leafSize: 0.5,
+    leafWidth: 0.12,
+    leafShape: 0,
+    leafAngle: 26 * D,
+    leafHue: 0.28,
+    leafSaturation: 0.7,
+    leafLightness: 0.44,
+  }),
+  species('herb', '大葉の下草', 'floor', {
+    seed: 33,
+    maxOrder: 2,
+    internodes: 5,
+    baseLength: 0.4,
+    baseRadius: 0.03,
+    branchChance: 0.5,
+    branchPitch: 50 * D,
+    gravitropism: 0.12,
+    leafDensity: 0.9,
+    leafSize: 0.34,
+    leafWidth: 0.8,
+    leafShape: 0.9,
+    leafAngle: 45 * D,
+    leafHue: 0.3,
+    leafSaturation: 0.6,
+    leafLightness: 0.4,
+  }),
+  species('floorbloom', '林床の小花', 'floor', {
+    seed: 34,
+    maxOrder: 2,
+    internodes: 4,
+    baseLength: 0.35,
+    baseRadius: 0.025,
+    branchChance: 0.5,
+    branchPitch: 40 * D,
+    gravitropism: 0.06,
+    leafSize: 0.18,
+    leafShape: 0.5,
+    leafHue: 0.33,
+    leafLightness: 0.42,
+    hasFlowers: true,
+    petalCount: 6,
+    flowerSize: 0.1,
+    flowerHue: 0.13,
+    flowerSaturation: 0.9,
+    flowerLightness: 0.62,
+  }),
+];
+
+/** Species available for a given stratum. */
+export function speciesOfLayer(layer: Layer): Species[] {
+  return SPECIES.filter((s) => s.layer === layer);
+}

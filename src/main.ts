@@ -1,73 +1,69 @@
 import * as THREE from 'three';
 import { Stage } from './scene';
-import { buildSkeleton } from './skeleton';
-import { buildPlant, type Plant } from './mesh/plantMesh';
-import { type Genome, randomGenome, clampGenome } from './genome';
+import { buildForest } from './forest';
+import { buildForestMesh, type ForestMesh } from './mesh/forestMesh';
 import { randomSeed } from './rng';
-import { PRESETS } from './presets';
 import { UI } from './ui';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const stage = new Stage(canvas);
 
-/** Seconds for the growth wavefront to sweep from seed to full size (at 1×). */
-const GROW_SECONDS = 7;
+/** Seconds for the growth wavefront to sweep across the whole clearing (at 1×). */
+const GROW_SECONDS = 11;
 
-let genome: Genome = PRESETS[0].genome;
-let plant: Plant | null = null;
-let growth = 0;
+let seed = randomSeed();
+let density = 1;
+let forest: ForestMesh | null = null;
+let front = 0;
 let growPerSec = 1;
 let speedMult = 1;
 let time = 0;
 
-interface PendingBuild {
-  genome: Genome;
-  presetId: string | null;
-  syncUI: boolean;
-}
-let pending: PendingBuild | null = null;
+/** Deferred rebuild so rapid density-slider drags coalesce to one rebuild. */
+let pending: { seed: number; density: number } | null = null;
 
 const ui = new UI({
-  onRandom: () => queue(randomGenome(randomSeed()), null, true),
+  onNewForest: () => queue(randomSeed(), density),
   onReplay: () => {
-    growth = 0;
+    front = 0;
   },
-  onPreset: (id) => {
-    const p = PRESETS.find((x) => x.id === id);
-    if (p) queue({ ...p.genome }, id, true);
+  onDensity: (d) => {
+    density = d;
+    queue(seed, d);
   },
-  onSeed: (seed) => queue(clampGenome({ ...genome, seed }), null, true),
+  onSeed: (s) => queue(s, density),
   onSpeed: (v) => {
     speedMult = v;
   },
-  onGenomeChange: (patch) => queue(clampGenome({ ...genome, ...patch }), null, false),
 });
 
-/** Defer a rebuild to the next frame so rapid slider drags coalesce. */
-function queue(g: Genome, presetId: string | null, syncUI: boolean): void {
-  pending = { genome: g, presetId, syncUI };
+function queue(s: number, d: number): void {
+  pending = { seed: s, density: d };
 }
 
-function rebuild({ genome: g, presetId, syncUI }: PendingBuild): void {
-  genome = g;
-  if (plant) plant.dispose();
+function rebuild({ seed: s, density: d }: { seed: number; density: number }): void {
+  seed = s;
+  density = d;
+  if (forest) forest.dispose();
 
-  const skeleton = buildSkeleton(g);
-  plant = buildPlant(skeleton, g);
-  stage.setPlant(plant.group, plant.height);
+  const plan = buildForest(s, d);
+  forest = buildForestMesh(plan);
+  stage.setForest(forest.group, plan.radius);
 
-  growth = 0;
-  growPerSec = plant.maxDist / GROW_SECONDS;
+  front = 0;
+  growPerSec = forest.maxFront / GROW_SECONDS;
 
-  if (syncUI) ui.setGenome(g);
-  ui.setActivePreset(presetId);
+  ui.setSeed(s);
+  const { plants, leaves, flowers, branchVerts } = forest.counts;
   ui.setStats(
-    `枝 ${skeleton.nodes.length} ・ 葉 ${skeleton.leaves.length} ・ 花 ${skeleton.flowers.length}<br>` +
-      `高さ ${plant.height.toFixed(2)} ・ seed ${g.seed}`
+    `植物 ${plants} ・ 葉 ${leaves.toLocaleString()} ・ 花 ${flowers.toLocaleString()}<br>` +
+      `幹 ${(branchVerts / 1000).toFixed(0)}k頂点 ・ seed ${s}`
   );
 }
 
 const clock = new THREE.Clock();
+let fpsAccum = 0;
+let fpsFrames = 0;
 function tick(): void {
   requestAnimationFrame(tick);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -78,13 +74,22 @@ function tick(): void {
     pending = null;
   }
 
-  if (plant) {
-    growth = Math.min(plant.maxDist, growth + growPerSec * speedMult * dt);
-    plant.update(growth, time);
+  if (forest) {
+    front = Math.min(forest.maxFront, front + growPerSec * speedMult * dt);
+    forest.update(front, time);
   }
   stage.render();
+
+  // Smoothed FPS readout, refreshed a few times a second.
+  fpsAccum += dt;
+  fpsFrames++;
+  if (fpsAccum >= 0.4) {
+    ui.setFps(fpsFrames / fpsAccum);
+    fpsAccum = 0;
+    fpsFrames = 0;
+  }
 }
 
-// First plant.
-queue({ ...PRESETS[0].genome }, PRESETS[0].id, true);
+// First forest.
+queue(seed, density);
 tick();

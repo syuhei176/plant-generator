@@ -1,60 +1,97 @@
 import * as THREE from 'three';
 
 /**
- * A single leaf as a unit-length mesh growing along +Y, lying roughly in the XY
- * plane with its face toward +Z. The blade sits on a short petiole so it starts
- * away from the stem node (which keeps clustered leaves from all piling onto the
- * same point). Three columns (left edge / midrib / right edge) give a central
- * vein crease and gently down-curled edges, and the whole blade arches so the
- * tip lifts — enough relief to read as a real leaf and to keep neighbouring
- * blades from lying flat against each other. Width and outline come from the
- * genome, so one geometry is shared (instanced) across every leaf of a plant.
+ * Leaves as alpha-textured cards.
  *
- * @param shapeP    0 = lanceolate (widest past the middle) … 1 = ovate/heart
- *                  (widest near the base).
- * @param widthFrac blade width as a fraction of its length.
+ * A real-mesh leaf (central vein, fold, curl) costs ~24 triangles. For a dense
+ * jungle that's the dominant polygon cost, so each leaf is instead a flat quad
+ * (2 triangles) whose silhouette, veins and shading live in an alpha-cutout
+ * texture — a ~12× polygon cut that lets the forest carry far more foliage. The
+ * blade detail moves from geometry into the texture; per-instance tint (the leaf
+ * colour) still rides on instanceColor and multiplies the card.
  */
-export function buildLeafGeometry(
-  shapeP: number,
-  widthFrac: number
-): THREE.BufferGeometry {
-  const rows = 12;
-  const pet = 0.16; // petiole length as a fraction of the whole
-  const skew = THREE.MathUtils.lerp(1.5, 0.65, shapeP); // moves the widest point
-  const positions: number[] = [];
-  const indices: number[] = [];
 
-  // Petiole: a thin stalk from the node (y=0) up to the blade base (y=pet).
-  const sw = 0.012;
-  positions.push(-sw, 0, 0, sw, 0, 0, -sw, pet, 0, sw, pet, 0);
-  indices.push(0, 1, 3, 0, 3, 2);
-  const bladeStart = positions.length / 3;
-
-  // Blade: rows of (left edge, midrib, right edge) over y ∈ [pet, 1].
-  for (let j = 0; j <= rows; j++) {
-    const s = j / rows;
-    const y = pet + s * (1 - pet);
-    const profile = Math.sin(Math.PI * Math.pow(s, skew)); // 0 at base & tip
-    const half = 0.5 * widthFrac * profile;
-    const arch = 0.12 * s * s; // whole blade lifts toward the tip
-    const crease = arch + 0.06 * profile; // midrib raised
-    const edge = arch - 0.05 * profile; // edges curl back down
-
-    positions.push(-half, y, edge);
-    positions.push(0, y, crease);
-    positions.push(half, y, edge);
-  }
-
-  for (let j = 0; j < rows; j++) {
-    const a = bladeStart + j * 3;
-    const b = bladeStart + (j + 1) * 3;
-    indices.push(a, a + 1, b + 1, a, b + 1, b); // left quad
-    indices.push(a + 1, a + 2, b + 2, a + 1, b + 2, b + 1); // right quad
-  }
-
+/** A unit leaf quad along +Y, facing +Z, `widthFrac` wide. UVs map 0→1. */
+export function buildLeafCard(widthFrac: number): THREE.BufferGeometry {
+  const w = widthFrac / 2;
   const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.setIndex(indices);
+  // (x, y): base at y=0 (attaches to the node), tip at y=1.
+  geom.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, -w, 1, 0, w, 1, 0], 3)
+  );
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
+  geom.setIndex([0, 1, 3, 0, 3, 2]);
   geom.computeVertexNormals();
   return geom;
+}
+
+/**
+ * Paint a leaf silhouette into a texture: blade outline (shape `shapeP`), a
+ * midrib, a few lateral veins and a base→tip gradient. RGB stays light so the
+ * per-leaf instance colour drives the hue; the alpha channel is the cutout.
+ *
+ * @param shapeP 0 = lanceolate (widest past the middle) … 1 = ovate (widest low).
+ */
+export function makeLeafTexture(shapeP: number): THREE.Texture {
+  const W = 96;
+  const H = 128;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+
+  const cx = W / 2;
+  const bladeBottom = H * 0.9; // reserve the bottom strip for a short stalk
+  const skew = THREE.MathUtils.lerp(1.5, 0.65, shapeP);
+  const maxHalf = W * 0.46;
+  const yOf = (s: number) => bladeBottom * (1 - s);
+  const halfOf = (s: number) => Math.sin(Math.PI * Math.pow(s, skew)) * maxHalf;
+
+  // Blade silhouette: up the left edge, back down the right.
+  const N = 28;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfOf(0), yOf(0));
+  for (let i = 1; i <= N; i++) ctx.lineTo(cx - halfOf(i / N), yOf(i / N));
+  for (let i = N; i >= 0; i--) ctx.lineTo(cx + halfOf(i / N), yOf(i / N));
+  ctx.closePath();
+
+  const grad = ctx.createLinearGradient(0, bladeBottom, 0, 0);
+  grad.addColorStop(0, '#cdd9b8'); // base, slightly darker
+  grad.addColorStop(1, '#eef3e2'); // tip, lighter
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Midrib + lateral veins, a touch darker so the tint reads as a vein network.
+  ctx.strokeStyle = 'rgba(120, 140, 90, 0.55)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(cx, bladeBottom);
+  ctx.lineTo(cx, yOf(1));
+  ctx.stroke();
+  ctx.lineWidth = 0.9;
+  for (let i = 1; i <= 5; i++) {
+    const s = i / 6;
+    const y = yOf(s);
+    const h = halfOf(s) * 0.82;
+    ctx.beginPath();
+    ctx.moveTo(cx, y + 4);
+    ctx.lineTo(cx - h, y - h * 0.25);
+    ctx.moveTo(cx, y + 4);
+    ctx.lineTo(cx + h, y - h * 0.25);
+    ctx.stroke();
+  }
+
+  // Short stalk.
+  ctx.strokeStyle = '#b9c79a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, bladeBottom);
+  ctx.lineTo(cx, H);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
